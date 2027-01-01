@@ -1,125 +1,125 @@
-# AgriOS — Pranay GIS + Field/Pest Inputs
+# AgriOS: crop health, from leaf photo to hotspot map
 
-## Your exact responsibility
+AgriOS helps farmers and extension officers spot crop disease early. A farmer logs a field or photographs a leaf, a model suggests what is wrong, and every case lands on a shared map with safe next steps. An officer makes the final call.
 
-Build and deliver:
-1. Farm registration with crop + taluk/district + GPS.
-2. Field observation input.
-3. Leaf/pest image upload metadata (AI result is supplied later by Jothi).
-4. Pest-trap/manual pest-count input.
-5. GPS-tagged records.
-6. GIS map for farms, cases and pest traps.
-7. Hotspot API for officer/official dashboards.
-8. APIs that John/Jothi/Sanjana/Sanjay/Thanushka can consume.
+It is a team prototype built for Smart India Hackathon 2026.
 
-Do NOT build:
-- disease AI model — Jothi
-- risk forecasting — Sanjana
-- IPDM knowledge/advisory engine — Sanjay
-- authentication/3-role authorization — John
-- officer dashboard workflow — Thanushka
+![AgriOS map of farms, cases and pest traps across Tamil Nadu](docs/gis-map.jpg)
+<sub>The field app's map with its built-in sample data. Map data © OpenStreetMap contributors.</sub>
 
-## 1. Install
+## What it does
 
-Requirements:
-- Windows 10/11
-- Python 3.11 or 3.12
-- Docker Desktop
-- VS Code recommended
+- **Records the field:** farms, symptoms, photos and pest-trap counts, each with a GPS position.
+- **Checks leaf photos:** an EfficientNet-B0 model covers 15 classes across cotton, grape, onion and tomato. The web app runs it inside the browser, so the photo stays on the device.
+- **Maps cases:** farms, observations and traps are colour-coded by severity. The API groups nearby cases of the same disease into hotspots.
+- **Estimates risk:** rule-based checks combine weather, crop and field history for each disease. They report how suitable conditions are, not a probability.
+- **Advises safely:** integrated pest management steps come first, in English and Tamil. Chemical treatment always waits for an officer's approval.
+- **Follows up:** officers can approve advice, ask for a field visit or refer a sample to a lab, then track recovery.
 
-Start database:
+## How it fits together
 
-```bash
-docker compose up -d
+```mermaid
+flowchart LR
+  F[Farmer app<br/>English and Tamil] --> M
+  W[Field and GIS web app] --> M[EfficientNet-B0<br/>ONNX, in the browser]
+  C[API clients] --> A[FastAPI server]
+  A --> P[EfficientNet-B0<br/>PyTorch]
+  A --> K[Treatment knowledge base<br/>and risk rules]
+  A --> D[(PostgreSQL + PostGIS)]
 ```
 
-Create Python environment:
+The two web apps work on their own today and keep their data in the browser. Connecting them to the API is the next step.
+
+## Tech stack
+
+Python · FastAPI · SQLAlchemy · PostgreSQL + PostGIS · PyTorch · ONNX Runtime Web · Leaflet · HTML, CSS and JavaScript · Docker
+
+## Try it
+
+### Web apps (no setup beyond Python)
 
 ```bash
-cd backend
-py -3.11 -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-Run API:
-
-```bash
-uvicorn main:app --reload
-```
-
-API:
-http://127.0.0.1:8000
-
-Swagger:
-http://127.0.0.1:8000/docs
-
-## 2. Run frontend
-
-Open `frontend/index.html` in the browser.
-
-If the browser blocks local file requests, run:
-
-```bash
-cd frontend
+git clone https://github.com/PranayViswaraj/AgriOS-Sample.git
+cd AgriOS-Sample
 python -m http.server 5500
 ```
 
-Then open:
-http://127.0.0.1:5500
+- Field and GIS app: http://127.0.0.1:5500/frontend/ (choose **Load sample data** to fill the map)
+- Farmer app: http://127.0.0.1:5500/farmer_mobile_app/
 
-## 3. First demo
+### API server
 
-1. Register a farm.
-2. Use actual GPS or enter coordinates.
-3. Add a field observation.
-4. Upload a leaf/pest image.
-5. Add pest-trap count/image.
-6. Refresh the map.
-7. Show the map to the team.
-8. Give the API endpoints to John for integration.
+Needs Python 3.11 or 3.12 and Docker. The server looks for its model files one folder above the code, so clone it into a `backend` folder and copy `John's work` beside it (PowerShell):
 
-## 4. API endpoints
+```powershell
+mkdir agrios
+cd agrios
+git clone https://github.com/PranayViswaraj/AgriOS-Sample.git backend
+Copy-Item -Recurse "backend\John's work" .
+cd backend
+docker compose up -d
+py -3.11 -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
 
-GET /health
-GET /farms
-POST /farms
-GET /field-observations
-POST /field-observations
-POST /field-observations/with-image
-GET /pest-traps
-POST /pest-traps
-GET /hotspots
+The API runs at http://127.0.0.1:8000, with interactive docs at http://127.0.0.1:8000/docs.
 
-## 5. Important integration contract
+## API
 
-Jothi's AI output should eventually update the field observation:
-- disease_pest
-- severity
-- confidence (add this column later)
-- model_version (add this later)
+| Endpoint | What it does |
+| :-- | :-- |
+| `GET` `POST` `/farms` | List or register farms |
+| `GET` `POST` `/field-observations` | List or add field observations |
+| `POST /field-observations/with-image` | Add an observation with a photo |
+| `GET` `POST` `/pest-traps` | List or add pest-trap counts |
+| `GET /hotspots` | Nearby cases grouped by disease |
+| `GET /statistics` | Totals by disease and severity |
+| `POST /ai/classify-image` | Diagnose a photo and return guidance |
+| `POST /ai/forecast-and-case` | Diagnose a photo and open a case for officer review |
+| `POST /john-model2/preview` | Run the disease-risk rules on a forecast |
 
-Sanjana can consume:
-- farm location
-- crop
-- growth stage
-- detected disease/pest
-- observation timestamp
+## Model
 
-Thanushka can consume:
-- /hotspots
-- /field-observations
-- /pest-traps
+| | |
+| :-- | :-- |
+| Architecture | EfficientNet-B0, 224 × 224 input |
+| Classes | 15, including a healthy class for each crop |
+| Test accuracy | 98.5% |
+| Macro F1 | 0.967 |
 
-John can put JWT authentication/API gateway around these endpoints.
+These are the test results saved with the model in [`model_config.json`](John's%20work/model_config.json). Photos from real fields are usually harder than a test set, which is why an officer reviews each diagnosis.
 
-## 6. Production upgrades after this prototype works
+## Project structure
 
-Only after the above is working:
-- add JWT/user_id
-- add confidence/model_version
-- use PostGIS spatial queries for real radius/cluster hotspots
-- add pagination
-- add image-size/type validation
-- connect cloud object storage
-- connect official dashboard
+```
+main.py                 FastAPI server: farms, observations, traps, hotspots, AI
+john_integration.py     connects the server to the disease-risk rules
+predict_mobile1.py      classify one photo from the command line
+export_browser_model.py export the model to ONNX for the browser
+frontend/               field and GIS web app
+farmer_mobile_app/      farmer app (English and Tamil)
+John's work/            model weights, risk rules and treatment knowledge base
+Thanushka's work/       officer dashboard designs
+docker-compose.yml      PostGIS database
+```
+
+## Status
+
+This is a prototype, not a production service.
+
+- The API has no login yet, and the database password is for local use only.
+- The tiles at the top of the field app, and the officer dashboard designs, show sample numbers.
+- Hotspots use a simple distance check. PostGIS spatial queries would be more accurate.
+
+## Team
+
+| | |
+| :-- | :-- |
+| **Pranay** | GIS map, field and pest inputs, hotspot API |
+| **Jothi** | Disease detection model |
+| **Sanjana** | Risk forecasting |
+| **Sanjay** | Pest management advice |
+| **John** | Sign-in, roles and integration |
+| **Thanushka** | Officer dashboard |
